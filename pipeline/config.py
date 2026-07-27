@@ -36,6 +36,12 @@ class Config:
     # temp_directory) instead of OOMing the host or the Airflow container.
     duckdb_memory_limit: str = "2GB"
     duckdb_threads: int = 4
+    # build_gold gets its own (larger) budget: the trending mart's window
+    # function cannot spill (see transform.py), and its memory need scales
+    # with repo-day cardinality — i.e. it grows as history accumulates,
+    # unlike the hourly transform whose working set is one hour, forever.
+    # Measured over 8M repo-day rows: 512MB OOMs, 2GB completes.
+    duckdb_gold_memory_limit: str = "2GB"
     # The Parquet writer buffers one full row group in memory, so this bounds
     # writer memory at roughly row_group_size * row_width. 20k keeps that in
     # the tens of MB even for wide rows while staying large enough for
@@ -91,6 +97,9 @@ class Config:
             silver_retention_days=int(os.environ.get("SILVER_RETENTION_DAYS", "10")),
             duckdb_memory_limit=os.environ.get("DUCKDB_MEMORY_LIMIT", "2GB"),
             duckdb_threads=int(os.environ.get("DUCKDB_THREADS", "4")),
+            duckdb_gold_memory_limit=os.environ.get(
+                "DUCKDB_GOLD_MEMORY_LIMIT", os.environ.get("DUCKDB_MEMORY_LIMIT", "2GB")
+            ),
             quality_min_rows=int(os.environ.get("QUALITY_MIN_ROWS", "50000")),
         )
 

@@ -136,6 +136,23 @@ which is what makes catchup/backfill free. LocalExecutor because Celery's broker
 workers add distributed-systems overhead with zero benefit on one machine — process
 parallelism is real parallelism (and the honest answer beats the impressive one).
 
+**Memory scales with different things per stage, so budgets are per-stage.** The
+hourly transform's working set is *one hour, forever* — proven spill-safe at 64MB and
+it stays that way no matter how much history accumulates. The daily gold rebuild's
+input is *the whole retained window*, so its need grows with retention; it gets its
+own `DUCKDB_GOLD_MEMORY_LIMIT`. Two things were measured rather than assumed here:
+the trending mart was feeding **every** repo-day (8.2M rows) into a non-spillable
+window to emit ~5k scored rows — restricting to *repos* that qualify on at least one
+day (never to repo-days, which would corrupt the baselines) cut the window's input to
+**21k rows**; and running all four marts on one shared connection made peak memory the
+*sum* of the marts rather than the max, because DuckDB's buffer pool holds earlier
+marts' blocks — each mart now gets its own connection. A limitation stated plainly:
+on an 8GB laptop already running Docker, free physical RAM (~0.5GB at times) becomes
+the binding constraint, and the OS kills the process before DuckDB's own limit
+applies — an explicit `memory_limit` only protects you when it sits *below* what the
+machine can actually hand out. Shorten `SILVER_RETENTION_DAYS` or give the box more
+RAM; the knob alone can't fix physics.
+
 **Memory budgets are explicit everywhere** because DuckDB sees the machine's RAM, not
 its container's share. In containers: `memory_limit=256MB`, `threads=2`,
 `temp_directory` set (in-memory DuckDB has *no* spill location unless you give it
@@ -193,6 +210,15 @@ docker compose exec airflow-scheduler bash -c "cd /opt/airflow && python -m pyte
 
 Configuration is env-driven with sane defaults (`.env.example`): one `DATA_ROOT`
 variable is the only thing that differs between host and container execution.
+
+**On the compose credentials.** `docker-compose.yml` ships local-development
+defaults for the Airflow UI login and JWT secret (as the upstream Airflow compose
+file does). They are safe here only because the API server is bound to
+`127.0.0.1` — the stack is not reachable from the local network. Exposing it
+anywhere else means setting `_AIRFLOW_WWW_USER_PASSWORD` and
+`AIRFLOW__API_AUTH__JWT_SECRET` to real values *first*. The defaults are kept
+rather than made mandatory because a one-command local start is the point of a
+dev compose file; the loopback bind is what makes that trade sound.
 
 ## Repo layout
 

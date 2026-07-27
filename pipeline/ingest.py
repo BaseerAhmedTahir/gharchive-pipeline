@@ -35,6 +35,12 @@ log = logging.getLogger(__name__)
 
 BRONZE_FILENAME = "events.json.gz"
 
+# Identify ourselves rather than shipping requests' default UA: it's basic
+# good citizenship toward a free public dataset, and it means GH Archive's
+# operators can attribute (or contact us about) our traffic instead of
+# blanket-blocking an anonymous scraper signature.
+USER_AGENT = "gharchive-pipeline/1.0 (+https://github.com/BaseerAhmedTahir/gharchive-pipeline)"
+
 
 class HourNotPublishedError(Exception):
     """GH Archive returned 404 — the hour isn't available (yet)."""
@@ -95,7 +101,12 @@ def ingest_hour(hour_dt: datetime, cfg: Config | None = None, force: bool = Fals
 def _download_and_verify(url: str, tmp: Path, cfg: Config) -> int:
     """One download attempt: stream to tmp, then gzip-verify. Cleans tmp on failure."""
     try:
-        with requests.get(url, stream=True, timeout=cfg.http_timeout_seconds) as resp:
+        with requests.get(
+            url,
+            stream=True,
+            timeout=cfg.http_timeout_seconds,
+            headers={"User-Agent": USER_AGENT},
+        ) as resp:
             if resp.status_code == 404:
                 raise HourNotPublishedError(url)
             if resp.status_code >= 500:

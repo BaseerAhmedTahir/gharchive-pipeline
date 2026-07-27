@@ -197,6 +197,36 @@ def test_trending_leaves_newcomers_unscored(cfg):
     assert steady_day9["trend_score"] == pytest.approx(1.0)
 
 
+def test_trending_baseline_includes_days_that_fail_the_output_filter(cfg):
+    # Guards the candidate pre-filter that keeps the window operator cheap:
+    # it must restrict *repos*, never repo-days. This repo is quiet and
+    # single-actor for 7 days (every one of those days fails the output
+    # filter), then spikes. Those quiet days must still count in the
+    # denominator: baseline = 7*5/7 = 5, so score = 100/5 = 20. If the
+    # pre-filter dropped repo-days, the baseline would collapse toward 0
+    # and the score would explode or vanish.
+    for d in range(7):
+        day = DAY0 + timedelta(days=d)
+        write_silver(
+            cfg, day,
+            [silver_row(f"q{d}-{i}", day, repo_name="spiky/repo",
+                        actor_login="solo") for i in range(5)],
+        )
+    spike_day = DAY0 + timedelta(days=7)
+    write_silver(
+        cfg, spike_day,
+        [silver_row(f"s-{i}", spike_day, repo_name="spiky/repo",
+                    actor_login=f"dev{i % 2}") for i in range(100)],
+    )
+
+    build_gold(cfg=cfg)
+    rows = read_mart(cfg, "trending_repos", "event_date")
+
+    assert len(rows) == 1  # only the spike day clears the output filter
+    assert rows[0]["baseline_7d"] == pytest.approx(5.0)
+    assert rows[0]["trend_score"] == pytest.approx(20.0)
+
+
 def test_trending_excludes_single_actor_firehoses(cfg):
     # 9 days x 30 events/day, all from ONE non-[bot] login: a bot by
     # behavior. The >= 2 human actors guard must exclude it.
