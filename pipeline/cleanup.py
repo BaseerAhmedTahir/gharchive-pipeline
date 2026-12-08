@@ -37,6 +37,9 @@ def prune_retention(cfg: Config | None = None, today: date | None = None) -> Pru
             continue
         cutoff = today - timedelta(days=retention_days)
         for partition in sorted(base.glob("date=*")):
+            if partition.is_symlink() or not partition.is_dir():
+                log.warning("skipping non-directory or symlink partition: %s", partition)
+                continue
             try:
                 partition_date = date.fromisoformat(partition.name.removeprefix("date="))
             except ValueError:
