@@ -44,3 +44,20 @@ def test_unrecognized_dirs_are_left_alone(cfg):
 
 def test_missing_layers_are_fine(cfg):
     assert prune_retention(cfg=cfg, today=TODAY).removed == ()
+
+
+def test_skips_files_and_symlinks(cfg, tmp_path):
+    cfg.bronze_dir.mkdir(parents=True)
+    stray = cfg.bronze_dir / "date=2026-07-01"
+    stray.write_text("keep me")
+    target = tmp_path / "outside"
+    target.mkdir()
+    (target / "data").write_text("keep me too")
+    link = cfg.bronze_dir / "date=2026-07-02"
+    link.symlink_to(target, target_is_directory=True)
+    make_partitions(cfg.bronze_dir, [3])
+    result = prune_retention(cfg=cfg, today=TODAY)
+    assert stray.is_file()
+    assert link.is_symlink()
+    assert (target / "data").is_file()
+    assert len(result.removed) == 1

@@ -1,3 +1,4 @@
+from pathlib import Path
 """Headless render tests: every dashboard page must execute without
 exceptions against a fixture lake (streamlit AppTest runs the real script)."""
 
@@ -32,7 +33,7 @@ def fixture_lake(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("page", PAGES)
 def test_page_renders_without_exception(fixture_lake, page):
-    at = AppTest.from_file("dashboard/app.py", default_timeout=30)
+    at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "dashboard" / "app.py"), default_timeout=30)
     at.run()
     at.sidebar.radio[0].set_value(page).run()
 
@@ -40,7 +41,7 @@ def test_page_renders_without_exception(fixture_lake, page):
 
 
 def test_overview_shows_measured_metrics(fixture_lake):
-    at = AppTest.from_file("dashboard/app.py", default_timeout=30)
+    at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "dashboard" / "app.py"), default_timeout=30)
     at.run()
 
     values = [m.value for m in at.metric]
